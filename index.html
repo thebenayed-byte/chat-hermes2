@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermès Chat</title>
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #121212;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 20px;
+    height: 100vh;
+}
+.chat-container {
+    width: 100%;
+    max-width: 450px;
+    background: #1e1e1e;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.chat-header { background: #272727; padding: 15px; text-align: center; color: #fff; }
+.chat-box { flex: 1; padding: 10px; overflow-y: auto; background: #1e1e1e; color: #fff; height: 400px; }
+.chat-box .message { margin: 5px 0; word-wrap: break-word; }
+.chat-box .message.self { text-align: right; color: #4caf50; }
+.chat-box .message .username { font-weight: bold; margin-right: 5px; }
+.chat-box .system { text-align: center; color: #ffd700; font-style: italic; }
+#chat-form { display: flex; border-top: 1px solid #333; }
+#message-input { flex: 1; padding: 10px; border: none; background: #2c2c2c; color: #fff; }
+#chat-form button { padding: 10px 15px; border: none; background: #4caf50; color: #fff; cursor: pointer; }
+#user-list { background: #2c2c2c; color: #fff; padding: 5px 10px; font-size: 14px; overflow-x: auto; white-space: nowrap;}
+#user-list span { margin-right: 10px; font-weight: bold; }
+@media(max-width: 480px){
+    .chat-box { height: 300px; }
+}
+</style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="chat-header"><h2>Hermès Chat</h2></div>
+    <div id="user-list"></div>
+    <div class="chat-box" id="chat-box"></div>
+    <form id="chat-form">
+        <input type="text" id="message-input" placeholder="Tape ton message..." autocomplete="off" required>
+        <button type="submit">Envoyer</button>
+    </form>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+// Pseudo utilisateur
+let username = '';
+while(!username){ username = prompt("Choisis ton pseudo :"); }
+socket.emit('login', username);
+
+const chatBox = document.getElementById('chat-box');
+const chatForm = document.getElementById('chat-form');
+const messageInput = document.getElementById('message-input');
+const userList = document.getElementById('user-list');
+
+function appendMessage(msg, type='other', user='') {
+    const div = document.createElement('div');
+    if(type === 'system'){
+        div.classList.add('system');
+        div.innerText = msg;
+    } else {
+        div.classList.add('message', type);
+        const nameSpan = document.createElement('span');
+        nameSpan.classList.add('username');
+        nameSpan.innerText = user + ':';
+        const msgSpan = document.createElement('span');
+        msgSpan.innerText = ' ' + msg;
+        div.appendChild(nameSpan);
+        div.appendChild(msgSpan);
+    }
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+// Historique
+socket.on('chatHistory', history => {
+    history.forEach(item => {
+        const type = item.username === username ? 'self' : 'other';
+        appendMessage(item.msg, type, item.username);
+    });
+});
+
+// Notifications système
+socket.on('systemMessage', msg => appendMessage(msg, 'system'));
+
+// Liste utilisateurs connectés
+socket.on('updateUsers', users => {
+    userList.innerHTML = '';
+    users.forEach(u => {
+        const span = document.createElement('span');
+        span.innerText = u;
+        userList.appendChild(span);
+    });
+});
+
+// Envoi message
+chatForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const msg = messageInput.value;
+    appendMessage(msg, 'self', username);
+    socket.emit('chatMessage', { username, msg });
+    messageInput.value = '';
+    messageInput.focus();
+});
+
+// Message des autres
+socket.on('chatMessage', data => {
+    if(data.username !== username){
+        appendMessage(data.msg, 'other', data.username);
+    }
+});
+</script>
+
+</body>
+</html>
